@@ -79,9 +79,9 @@ public class Constants {
   public static final int RL_TIME_WINDOW_MILLIS = 1;
 
   // GATEWAY SERVICE ENDPOINTS
-  public static final String TESTS_PING = "/" + THIS_APP_NAME + "/tests/ping";
-  public static final String TESTS_RESET = "/" + THIS_APP_NAME + "/tests/reset";
-  public static final String TESTS_LOGS = "/" + THIS_APP_NAME + "/tests/logs";
+  public static final String TESTS_PING = "/" + THIS_APP_NAME + "/api/v1/tests/ping";
+  public static final String TESTS_RESET = "/" + THIS_APP_NAME + "/api/v1/tests/reset";
+  public static final String TESTS_LOGS = "/" + THIS_APP_NAME + "/api/v1/tests/logs";
 
   // GATEWAY SERVICE ENDPOINTS PARAMS
   public static final String TEST_LOGS_PARAM_LEVEL = "level";
