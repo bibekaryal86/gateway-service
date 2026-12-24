@@ -10,7 +10,12 @@
 
     <property name="LOG_PATTERN" value="[%d{yyyy-MM-dd'T'HH:mm:ss.SSSZ, America/Denver}][gatewaysvc][%thread][%level][%c{1}] --- %msg%n"/>
 
-    <if condition='property("LOG_TO_FILE").equals("TRUE")'>
+    <condition class="ch.qos.logback.core.boolex.PropertyEqualityCondition">
+        <key>LOG_TO_FILE</key>
+        <value>TRUE</value>
+    </condition>
+
+    <if>
         <then>
             <appender name="STDOUT" class="ConsoleAppender">
                 <filter class="ThresholdFilter">

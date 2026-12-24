@@ -6,6 +6,10 @@
  * This project uses @Incubating APIs which are subject to change.
  */
 
+import org.yaml.snakeyaml.Yaml
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+
 buildscript {
     dependencies {
         classpath 'org.yaml:snakeyaml:2.7'
@@ -33,7 +37,7 @@ repositories {
 
 dependencies {
     // from personal library
-    implementation 'io.github.bibekaryal86:shdsvc:1.0.13'
+    implementation 'io.github.bibekaryal86:shdsvc:1.0.14'
     // others
     implementation 'io.netty:netty-all:4.2.22.Final'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.23.1'
@@ -78,8 +82,8 @@ spotless {
     }
 }
 
-// everything below is for local development only
-import org.yaml.snakeyaml.Yaml
+def yamlProperties = loadAppCredentialsEnvVariables()
+def isGithubActions = System.getenv('CI') == 'true'
 
 def loadAppCredentialsEnvVariables() {
     def file = file('../gcp/app-credentials.yaml')
@@ -101,8 +105,40 @@ def loadAppCredentialsEnvVariables() {
     }
 }
 
-def yamlProperties = loadAppCredentialsEnvVariables()
+tasks.register('copyJarToGcp') {
+    def jarFileName = jar.archiveFileName.get()
+    def rootDir = project.rootDir
+    def buildDir = layout.buildDirectory.get().asFile
+    def skipForCI = isGithubActions
 
+    onlyIf {
+        !skipForCI
+    }
+
+    doLast {
+        def sourceFile = new File(buildDir, "libs/${jarFileName}")
+        def gcpDir = new File(rootDir, "gcp")
+        def destFile = new File(gcpDir, jarFileName)
+
+        if (sourceFile.exists()) {
+            if (!gcpDir.exists()) {
+                gcpDir.mkdirs()
+            }
+            Files.copy(
+                    sourceFile.toPath(),
+                    destFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+            )
+            println "Copied ${jarFileName} to gcp folder"
+        } else {
+            println "Source JAR not found, skipping copy"
+        }
+    }
+}
+
+jar.finalizedBy(copyJarToGcp)
+
+// everything below is for local development only
 run {
     doFirst {
         yamlProperties.each { key, value ->

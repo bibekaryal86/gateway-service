@@ -88,7 +88,6 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
 
       try (Response response =
           proxy.proxy(getProxyRequest(gatewayRequestDetails, fullHttpRequest))) {
-        logger.info("{}", response.code());
         if (response.code() > 199 && response.code() < 300) {
           circuitBreaker.markSuccess();
         } else {
@@ -154,7 +153,7 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
   private Request getProxyRequest(
       final GatewayRequestDetails gatewayRequestDetails, final FullHttpRequest fullHttpRequest) {
     final String url =
-        gatewayRequestDetails.getTargetBaseUrl() + gatewayRequestDetails.getRequestUri();
+        gatewayRequestDetails.getTargetBaseUrl() + gatewayRequestDetails.getRequestUriLessApiName();
     final RequestBody body =
         fullHttpRequest.content() == null || fullHttpRequest.content().readableBytes() == 0
             ? null
