@@ -112,6 +112,39 @@ class ProxyHandlerTest {
   }
 
   @Test
+  void clientErrorsDoNotTripCircuitBreaker() {
+    upstream.replyWith(404, "{}", Map.of());
+    for (int i = 0; i <= Constants.CB_FAILURE_THRESHOLD; i++) {
+      assertEquals(HttpResponseStatus.NOT_FOUND, get().status());
+    }
+  }
+
+  @Test
+  void connectionErrorsTripCircuitBreaker() {
+    upstream.close();
+    for (int i = 0; i < Constants.CB_FAILURE_THRESHOLD; i++) {
+      assertEquals(HttpResponseStatus.BAD_GATEWAY, get().status());
+    }
+
+    assertEquals(HttpResponseStatus.SERVICE_UNAVAILABLE, get().status());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"GET", "HEAD"})
+  void rejectsUnexpectedBodyWithoutTrippingCircuitBreaker(final String method) {
+    for (int i = 0; i <= Constants.CB_FAILURE_THRESHOLD; i++) {
+      final FullHttpResponse response =
+          send(TestHttp.request(HttpMethod.valueOf(method), "/someapi/users?id=1", "{}"));
+
+      assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+      assertTrue(TestHttp.body(response).contains("Request Body Not Allowed"));
+    }
+    assertTrue(upstream.received().isEmpty());
+
+    assertEquals(HttpResponseStatus.OK, get().status());
+  }
+
+  @Test
   void exceptionInPipelineReturnsServerError() {
     channel.pipeline().fireExceptionCaught(new IllegalStateException("broken"));
 

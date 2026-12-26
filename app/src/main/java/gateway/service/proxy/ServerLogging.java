@@ -9,6 +9,10 @@ import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
 import io.netty.handler.codec.http.*;
+import java.net.InetSocketAddress;
+import java.net.SocketAddress;
+import java.util.Arrays;
+import java.util.List;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -77,7 +81,7 @@ public class ServerLogging extends ChannelDuplexHandler {
     final String requestUri = fullHttpRequest.uri();
     final HttpMethod requestMethod = fullHttpRequest.method();
     final String apiName = extractApiName(requestUri);
-    final String clientId = extractClientId(channelHandlerContext);
+    final String clientId = extractClientId(channelHandlerContext, fullHttpRequest);
     final String targetBaseUrl = Routes.getTargetBaseUrl(apiName);
     if (targetBaseUrl == null) {
       return null;
@@ -86,17 +90,26 @@ public class ServerLogging extends ChannelDuplexHandler {
         requestMethod, requestUri, apiName, clientId, targetBaseUrl, startTime);
   }
 
-  private String extractClientId(final ChannelHandlerContext channelHandlerContext) {
-    String remoteAddress = channelHandlerContext.channel().remoteAddress().toString();
-
-    if (remoteAddress.contains("/")) {
-      remoteAddress = remoteAddress.substring(remoteAddress.indexOf("/") + 1);
+  // App Engine adds "CLIENT_IP, FORWARDING_RULE_IP" to the end of x-forwarded-for
+  // anything before those two is sent by the client and can be forged, so it is not used
+  private String extractClientId(
+      final ChannelHandlerContext channelHandlerContext, final FullHttpRequest fullHttpRequest) {
+    final List<String> forwardedFor =
+        fullHttpRequest.headers().getAll(Constants.HEADER_X_FORWARDED_FOR).stream()
+            .flatMap(value -> Arrays.stream(value.split(",")))
+            .map(String::trim)
+            .filter(value -> !value.isEmpty())
+            .toList();
+    if (!forwardedFor.isEmpty()) {
+      return forwardedFor.get(Math.max(0, forwardedFor.size() - 2));
     }
-    if (remoteAddress.contains(":")) {
-      remoteAddress = remoteAddress.substring(0, remoteAddress.indexOf(":"));
-    }
 
-    return remoteAddress;
+    final SocketAddress remoteAddress = channelHandlerContext.channel().remoteAddress();
+    if (remoteAddress instanceof InetSocketAddress inetSocketAddress
+        && inetSocketAddress.getAddress() != null) {
+      return inetSocketAddress.getAddress().getHostAddress();
+    }
+    return String.valueOf(remoteAddress);
   }
 
   private String extractApiName(String requestUri) {

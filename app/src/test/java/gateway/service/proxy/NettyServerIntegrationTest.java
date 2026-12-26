@@ -17,12 +17,12 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.AfterAll;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Sends real HTTP requests through the whole pipeline, to a stub service behind the gateway. */
@@ -30,14 +30,14 @@ class NettyServerIntegrationTest {
   private static final HttpClient CLIENT =
       HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
-  private static int port;
-  private static Thread serverThread;
+  private int port;
+  private Thread serverThread;
 
   private StubUpstream upstream;
   private StubConnector authService;
 
-  @BeforeAll
-  static void startServer() throws Exception {
+  // a new server for each test, because circuit breakers and rate limiters keep state
+  private void startServer() throws Exception {
     try (ServerSocket socket = new ServerSocket(0)) {
       port = socket.getLocalPort();
     }
@@ -57,8 +57,7 @@ class NettyServerIntegrationTest {
     waitUntilListening();
   }
 
-  @AfterAll
-  static void stopServer() throws Exception {
+  private void stopServer() throws Exception {
     serverThread.interrupt();
     serverThread.join(5000);
     System.clearProperty(Constants.ENV_PORT);
@@ -69,10 +68,12 @@ class NettyServerIntegrationTest {
     upstream = new StubUpstream();
     authService = new StubConnector(200, "{\"isSuperUser\":true}");
     TestRoutes.load(upstream.baseUrl());
+    startServer();
   }
 
   @AfterEach
-  void tearDown() {
+  void tearDown() throws Exception {
+    stopServer();
     authService.close();
     upstream.close();
   }
@@ -131,9 +132,6 @@ class NettyServerIntegrationTest {
   }
 
   @Test
-  @Disabled(
-      "Known issue: every connection gets its own ProxyHandler and is closed after one response,"
-          + " so circuit breakers and rate limiters never see a second request")
   void circuitBreakerAppliesAcrossConnections() throws Exception {
     upstream.replyWith(500, "{}", Map.of());
     for (int i = 0; i < Constants.CB_FAILURE_THRESHOLD; i++) {
@@ -143,12 +141,28 @@ class NettyServerIntegrationTest {
     assertEquals(503, send(authenticated("/someapi/users")).statusCode());
   }
 
-  private static HttpRequest.Builder request(final String path) {
+  @Test
+  void rateLimiterAppliesAcrossConnections() throws Exception {
+    // more than two windows can hold, sent at once
+    final List<CompletableFuture<HttpResponse<String>>> responses =
+        IntStream.range(0, 5 * Constants.RL_MAX_REQUESTS)
+            .mapToObj(i ->
+                CLIENT.sendAsync(
+                    authenticated("/someapi/users").build(), HttpResponse.BodyHandlers.ofString()))
+            .toList();
+
+    final List<Integer> statuses =
+        responses.stream().map(response -> response.join().statusCode()).toList();
+    assertTrue(statuses.contains(200));
+    assertTrue(statuses.contains(429));
+  }
+
+  private HttpRequest.Builder request(final String path) {
     return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path))
         .timeout(Duration.ofSeconds(10));
   }
 
-  private static HttpRequest.Builder authenticated(final String path) {
+  private HttpRequest.Builder authenticated(final String path) {
     return request(path)
         .header("Authorization", "Bearer some-token")
         .header(Constants.HEADER_X_AUTH_APPID, "7");
@@ -158,7 +172,7 @@ class NettyServerIntegrationTest {
     return CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
-  private static void waitUntilListening() throws Exception {
+  private void waitUntilListening() throws Exception {
     final long deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos();
     while (true) {
       try (Socket ignored = new Socket(InetAddress.getLoopbackAddress(), port)) {

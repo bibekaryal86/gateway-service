@@ -87,8 +87,27 @@ class GatewayTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"", "?level", "?level=", "?other=warn"})
-  void logsWithoutLevelIsRejected(final String query) {
+  @ValueSource(strings = {"INFO", "DEBUG", "WARN", "debug"})
+  void logsAcceptsAllowedLevels(final String level) {
+    assertTrue(call(Constants.THIS_APP_NAME, Constants.TESTS_LOGS + "?level=" + level));
+
+    final FullHttpResponse response = channel.readOutbound();
+    assertEquals(HttpResponseStatus.OK, response.status());
+    assertEquals(Level.toLevel(level), rootLogger.getLevel());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "",
+        "?level",
+        "?level=",
+        "?other=warn",
+        "?level=wran",
+        "?level=ERROR",
+        "?level=OFF"
+      })
+  void logsWithoutAllowedLevelIsRejected(final String query) {
     rootLogger.setLevel(Level.INFO);
 
     assertTrue(call(Constants.THIS_APP_NAME, Constants.TESTS_LOGS + query));
@@ -96,7 +115,7 @@ class GatewayTest {
     final FullHttpResponse response = channel.readOutbound();
     assertNotNull(response);
     assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
-    assertTrue(TestHttp.body(response).contains("Missing Log Level Parameter"));
+    assertTrue(TestHttp.body(response).contains("Missing or Invalid Log Level"));
     assertEquals(Level.INFO, rootLogger.getLevel());
   }
 

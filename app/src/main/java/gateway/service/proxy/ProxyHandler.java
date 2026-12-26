@@ -8,6 +8,7 @@ import gateway.service.utils.Routes;
 import io.netty.buffer.ByteBufUtil;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.codec.http.DefaultFullHttpResponse;
@@ -19,6 +20,7 @@ import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpStatusClass;
 import io.netty.handler.codec.http.HttpVersion;
+import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,10 +34,13 @@ import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+@ChannelHandler.Sharable
 public class ProxyHandler extends ChannelInboundHandlerAdapter {
   private static final Logger logger = LoggerFactory.getLogger(ProxyHandler.class);
   private static final Set<HttpMethod> BODY_REQUIRED_METHODS =
       Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH);
+  private static final Set<HttpMethod> BODY_NOT_ALLOWED_METHODS =
+      Set.of(HttpMethod.GET, HttpMethod.HEAD);
   private final ProxyClient proxy;
 
   private final Map<String, CircuitBreaker> circuitBreakers = new ConcurrentHashMap<>();
@@ -71,6 +76,29 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
         return;
       }
 
+      if (BODY_NOT_ALLOWED_METHODS.contains(fullHttpRequest.method())
+          && fullHttpRequest.content().isReadable()) {
+        logger.error("[{}] Request Body Not Allowed...", gatewayRequestDetails.getRequestId());
+        Gateway.sendErrorResponse(ctx, HttpResponseStatus.BAD_REQUEST, "Request Body Not Allowed");
+        return;
+      }
+
+      // check before circuit breaker, so that rejected requests do not use up its trial requests
+      if (rateLimiters.size() >= Constants.RL_MAX_TRACKED_CLIENTS) {
+        rateLimiters.values().removeIf(RateLimiter::isExpired);
+      }
+      final RateLimiter rateLimiter =
+          rateLimiters.computeIfAbsent(
+              gatewayRequestDetails.getClientId(),
+              key -> new RateLimiter(Constants.RL_MAX_REQUESTS, Constants.RL_TIME_WINDOW_MILLIS));
+      if (!rateLimiter.allowRequest()) {
+        logger.error(
+            "[{}] RateLimiter Response: [{}]", gatewayRequestDetails.getRequestId(), rateLimiter);
+        Gateway.sendErrorResponse(
+            ctx, HttpResponseStatus.TOO_MANY_REQUESTS, "Maximum Request Allowed Exceeded...");
+        return;
+      }
+
       final CircuitBreaker circuitBreaker =
           circuitBreakers.computeIfAbsent(
               gatewayRequestDetails.getApiName(),
@@ -85,21 +113,9 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
         return;
       }
 
-      RateLimiter rateLimiter =
-          rateLimiters.computeIfAbsent(
-              gatewayRequestDetails.getClientId(),
-              key -> new RateLimiter(Constants.RL_MAX_REQUESTS, Constants.RL_TIME_WINDOW_MILLIS));
-      if (!rateLimiter.allowRequest()) {
-        logger.error(
-            "[{}] RateLimiter Response: [{}]", gatewayRequestDetails.getRequestId(), rateLimiter);
-        Gateway.sendErrorResponse(
-            ctx, HttpResponseStatus.TOO_MANY_REQUESTS, "Maximum Request Allowed Exceeded...");
-        return;
-      }
-
       try (Response response =
           proxy.proxy(getProxyRequest(gatewayRequestDetails, fullHttpRequest))) {
-        if (response.code() > 199 && response.code() < 300) {
+        if (response.code() < 500) {
           circuitBreaker.markSuccess();
         } else {
           circuitBreaker.markFailure();
@@ -129,7 +145,9 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
 
         ctx.writeAndFlush(fullHttpResponse).addListener(ChannelFutureListener.CLOSE);
       } catch (Exception ex) {
-        circuitBreaker.markFailure();
+        if (ex instanceof IOException) {
+          circuitBreaker.markFailure();
+        }
         logger.error("[{}] Proxy Handler Error...", gatewayRequestDetails.getRequestId(), ex);
         final String errMsg =
             "["

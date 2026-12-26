@@ -1,43 +1,52 @@
 package gateway.service.proxy;
 
 import java.util.Date;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
+/** Fixed window rate limiter, safe for use from multiple threads. */
 public class RateLimiter {
-  private final Integer MAX_REQUESTS;
-  private final Long TIME_WINDOW_MILLIS;
+  private final int maxRequests;
+  private final long timeWindowMillis;
+  private final LongSupplier clock;
 
-  private final AtomicLong REQUEST_COUNT = new AtomicLong(0);
-  private final AtomicLong LAST_REQUEST_TIME = new AtomicLong(0);
+  private long requestCount = 0;
+  private long windowStartTime;
 
-  public RateLimiter(int maxRequests, long timeWindowMillis) {
-    this.MAX_REQUESTS = maxRequests;
-    this.TIME_WINDOW_MILLIS = timeWindowMillis;
+  public RateLimiter(final int maxRequests, final long timeWindowMillis) {
+    this(maxRequests, timeWindowMillis, System::currentTimeMillis);
   }
 
-  public boolean allowRequest() {
-    long currentTime = System.currentTimeMillis();
+  RateLimiter(final int maxRequests, final long timeWindowMillis, final LongSupplier clock) {
+    this.maxRequests = maxRequests;
+    this.timeWindowMillis = timeWindowMillis;
+    this.clock = clock;
+    this.windowStartTime = clock.getAsLong();
+  }
 
-    if (currentTime - LAST_REQUEST_TIME.get() > TIME_WINDOW_MILLIS) {
-      REQUEST_COUNT.set(0);
+  public synchronized boolean allowRequest() {
+    if (isExpired()) {
+      requestCount = 0;
+      windowStartTime = clock.getAsLong();
     }
 
-    if (REQUEST_COUNT.incrementAndGet() <= MAX_REQUESTS) {
-      LAST_REQUEST_TIME.set(currentTime);
-      return true;
-    } else {
-      REQUEST_COUNT.decrementAndGet();
+    if (requestCount >= maxRequests) {
       return false;
     }
+    requestCount++;
+    return true;
+  }
+
+  public synchronized boolean isExpired() {
+    return clock.getAsLong() - windowStartTime >= timeWindowMillis;
   }
 
   @Override
-  public String toString() {
+  public synchronized String toString() {
     return "RateLimiter: [ "
         + "Request Count: "
-        + REQUEST_COUNT
-        + ", Last Request Time: "
-        + new Date(LAST_REQUEST_TIME.get())
+        + requestCount
+        + ", Window Start Time: "
+        + new Date(windowStartTime)
         + " ]";
   }
 }

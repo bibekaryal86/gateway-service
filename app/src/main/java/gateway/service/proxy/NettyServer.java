@@ -27,6 +27,8 @@ public class NettyServer {
     final EventLoopGroup workerGroup =
         new MultiThreadIoEventLoopGroup(Constants.WORKER_GROUP_THREADS, NioIoHandler.newFactory());
 
+    final ProxyHandler proxyHandler = new ProxyHandler();
+
     try {
       final ServerBootstrap serverBootstrap = new ServerBootstrap();
       serverBootstrap
@@ -45,7 +47,7 @@ public class NettyServer {
                       .addLast(Common.newCorsHandler())
                       .addLast(new ServerLogging())
                       .addLast(new SecurityConfig())
-                      .addLast(new ProxyHandler());
+                      .addLast(proxyHandler);
                 }
               });
 

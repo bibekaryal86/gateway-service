@@ -18,6 +18,25 @@ class CircuitBreakerTest {
   }
 
   @Test
+  void successResetsFailureCount() {
+    final CircuitBreaker breaker = new CircuitBreaker(THRESHOLD, Duration.ofHours(1));
+    fail(breaker, THRESHOLD - 1);
+    breaker.markSuccess();
+    fail(breaker, THRESHOLD - 1);
+
+    assertTrue(breaker.allowRequest());
+  }
+
+  @Test
+  void lateSuccessDoesNotCloseOpenBreaker() {
+    final CircuitBreaker breaker = new CircuitBreaker(THRESHOLD, Duration.ofHours(1));
+    fail(breaker, THRESHOLD);
+    breaker.markSuccess();
+
+    assertFalse(breaker.allowRequest());
+  }
+
+  @Test
   void opensAtThresholdAndStaysOpenUntilTimeout() {
     final CircuitBreaker breaker = new CircuitBreaker(THRESHOLD, Duration.ofHours(1));
     fail(breaker, THRESHOLD);

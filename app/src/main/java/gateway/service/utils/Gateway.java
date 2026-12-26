@@ -21,6 +21,7 @@ import io.netty.handler.codec.http.QueryStringDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import org.slf4j.Logger;
@@ -112,9 +113,15 @@ public class Gateway {
     final Map<String, List<String>> parameters = queryStringDecoder.parameters();
     final List<String> logLevels = parameters.get(Constants.TEST_LOGS_PARAM_LEVEL);
 
-    if (CommonUtilities.isEmpty(logLevels) || CommonUtilities.isEmpty(logLevels.getFirst())) {
+    final String logLevel =
+        CommonUtilities.isEmpty(logLevels) ? "" : logLevels.getFirst().toUpperCase(Locale.ROOT);
+
+    if (!Constants.TEST_LOGS_ALLOWED_LEVELS.contains(logLevel)) {
       sendErrorResponse(
-          channelHandlerContext, HttpResponseStatus.BAD_REQUEST, "Missing Log Level Parameter");
+          channelHandlerContext,
+          HttpResponseStatus.BAD_REQUEST,
+          "Missing or Invalid Log Level, Allowed: "
+              + String.join(", ", Constants.TEST_LOGS_ALLOWED_LEVELS));
       return;
     }
 
@@ -128,8 +135,8 @@ public class Gateway {
         loggerContextLoggerShdsvc.getName() + "---" + loggerContextLoggerShdsvc.getLevel());
 
     final String currentLogLevel = loggerContextLogger.getLevel().toString();
-    loggerContextLogger.setLevel(Level.toLevel(logLevels.getFirst()));
-    loggerContextLoggerShdsvc.setLevel(Level.toLevel(logLevels.getFirst()));
+    loggerContextLogger.setLevel(Level.toLevel(logLevel));
+    loggerContextLoggerShdsvc.setLevel(Level.toLevel(logLevel));
     final String proposedLogLevel = loggerContextLogger.getLevel().toString();
 
     System.out.println(

@@ -54,6 +54,7 @@ public class Constants {
   public static final String HEADER_X_AUTH_APPID = "x-auth-appid";
   public static final String HEADER_X_AUTH_HEADER = "x-auth-header";
   public static final String HEADER_X_AUTH_TOKEN = "x-auth-token";
+  public static final String HEADER_X_FORWARDED_FOR = "x-forwarded-for";
 
   public static final String BEARER_AUTH = "Bearer ";
   public static final String AUTH_APPS_USR = "_usr";
@@ -74,9 +75,10 @@ public class Constants {
   public static final int CB_FAILURE_THRESHOLD = 3;
   public static final Duration CB_OPEN_TIMEOUT = Duration.ofSeconds(10);
 
-  // RATE LIMITER (10 requests per second)
+  // RATE LIMITER (10 requests per second per client)
   public static final int RL_MAX_REQUESTS = 10;
-  public static final int RL_TIME_WINDOW_MILLIS = 1;
+  public static final int RL_TIME_WINDOW_MILLIS = 1000;
+  public static final int RL_MAX_TRACKED_CLIENTS = 10000;
 
   // GATEWAY SERVICE ENDPOINTS
   public static final String TESTS_PING = "/" + THIS_APP_NAME + "/api/v1/tests/ping";
@@ -85,6 +87,7 @@ public class Constants {
 
   // GATEWAY SERVICE ENDPOINTS PARAMS
   public static final String TEST_LOGS_PARAM_LEVEL = "level";
+  public static final List<String> TEST_LOGS_ALLOWED_LEVELS = List.of("INFO", "DEBUG", "WARN");
 
   // GATEWAY SERVICE ENDPOINTS RESPONSE
   public static final String TESTS_PING_RESPONSE = "{\"ping\": \"successful\"}";

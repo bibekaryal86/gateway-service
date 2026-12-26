@@ -27,13 +27,7 @@ class ServerLoggingTest {
   @BeforeEach
   void setUp() {
     TestRoutes.load("http://target");
-    channel =
-        new EmbeddedChannel(new ServerLogging()) {
-          @Override
-          protected SocketAddress remoteAddress0() {
-            return new InetSocketAddress("10.1.2.3", 5555);
-          }
-        };
+    channel = channelFrom("10.1.2.3");
   }
 
   @AfterEach
@@ -60,6 +54,56 @@ class ServerLoggingTest {
     assertEquals("http://target", details.getTargetBaseUrl());
     assertEquals(HttpMethod.GET, details.getRequestMethod());
     assertSame(request, channel.readInbound());
+  }
+
+  @Test
+  void usesWholeIpv6AddressAsClientId() {
+    channel = channelFrom("2001:db8::1");
+    channel.writeInbound(TestHttp.request(HttpMethod.GET, "/someapi"));
+
+    assertEquals(
+        "2001:db8:0:0:0:0:0:1",
+        channel.attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).get().getClientId());
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    // client ip and load balancer ip, as added by App Engine
+    "'203.0.113.10, 198.51.100.5', 203.0.113.10",
+    // the leading value is sent by the client, so it must not be used
+    "'1.1.1.1, 203.0.113.10, 198.51.100.5', 203.0.113.10",
+    "'203.0.113.10,198.51.100.5', 203.0.113.10",
+    "203.0.113.10, 203.0.113.10",
+    "'2001:db8::1, 198.51.100.5', 2001:db8::1",
+    "'', 10.1.2.3",
+    "',', 10.1.2.3"
+  })
+  void prefersForwardedClientIp(final String forwardedFor, final String expected) {
+    final FullHttpRequest request = TestHttp.request(HttpMethod.GET, "/someapi");
+    request.headers().set("X-Forwarded-For", forwardedFor);
+    channel.writeInbound(request);
+
+    assertEquals(expected, channel.attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).get().getClientId());
+  }
+
+  @Test
+  void combinesRepeatedForwardedHeaders() {
+    final FullHttpRequest request = TestHttp.request(HttpMethod.GET, "/someapi");
+    request.headers().add("X-Forwarded-For", "1.1.1.1");
+    request.headers().add("X-Forwarded-For", "203.0.113.10, 198.51.100.5");
+    channel.writeInbound(request);
+
+    assertEquals(
+        "203.0.113.10", channel.attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).get().getClientId());
+  }
+
+  private static EmbeddedChannel channelFrom(final String address) {
+    return new EmbeddedChannel(new ServerLogging()) {
+      @Override
+      protected SocketAddress remoteAddress0() {
+        return new InetSocketAddress(address, 5555);
+      }
+    };
   }
 
   @Test

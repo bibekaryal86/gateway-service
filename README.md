@@ -28,7 +28,6 @@ projects. Also good for resource constraints because this has small CPU/RAM foot
 
 * `./gradlew test` runs the unit and integration tests
 * No credentials or network access are needed, dummy configuration is set in the `test` block of `app/build.gradle`
-* Tests marked `@Disabled` document known issues, remove the annotation when fixing them
 
 ### TODO
 
