@@ -89,7 +89,7 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
       }
       final RateLimiter rateLimiter =
           rateLimiters.computeIfAbsent(
-              gatewayRequestDetails.getClientId(),
+              getRateLimiterKey(ctx, gatewayRequestDetails),
               key -> new RateLimiter(Constants.RL_MAX_REQUESTS, Constants.RL_TIME_WINDOW_MILLIS));
       if (!rateLimiter.allowRequest()) {
         logger.error(
@@ -177,6 +177,13 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
 
     Gateway.sendErrorResponse(
         channelHandlerContext, HttpResponseStatus.INTERNAL_SERVER_ERROR, errMsg);
+  }
+
+  // people on the same network share an ip address, so limit by user when known
+  private String getRateLimiterKey(
+      final ChannelHandlerContext ctx, final GatewayRequestDetails gatewayRequestDetails) {
+    final Long profileId = ctx.channel().attr(Constants.VALIDATED_PROFILE_ID_KEY).get();
+    return profileId == null ? "ip:" + gatewayRequestDetails.getClientId() : "user:" + profileId;
   }
 
   private Request getProxyRequest(

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import gateway.service.dtos.GatewayRequestDetails;
 import gateway.service.support.StubUpstream;
 import gateway.service.support.TestHttp;
 import gateway.service.support.TestRoutes;
@@ -15,6 +16,7 @@ import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ProxyHandlerTest {
+  // enough to go over the limit, even if a new window starts in between
+  private static final int MANY_REQUESTS = 5 * Constants.RL_MAX_REQUESTS;
+
   private StubUpstream upstream;
   private EmbeddedChannel channel;
 
@@ -142,6 +147,47 @@ class ProxyHandlerTest {
     assertTrue(upstream.received().isEmpty());
 
     assertEquals(HttpResponseStatus.OK, get().status());
+  }
+
+  @Test
+  void usersOnTheSameNetworkHaveSeparateLimits() {
+    for (long profileId = 1; profileId <= MANY_REQUESTS; profileId++) {
+      assertEquals(HttpResponseStatus.OK, getAs(profileId, "10.0.0.1").status());
+    }
+  }
+
+  @Test
+  void userIsLimitedAcrossNetworks() {
+    assertTrue(
+        IntStream.range(0, MANY_REQUESTS)
+            .mapToObj(i -> getAs(5L, "10.0.0." + i).status())
+            .anyMatch(HttpResponseStatus.TOO_MANY_REQUESTS::equals));
+  }
+
+  @Test
+  void unknownUsersAreLimitedByIpAddress() {
+    for (int i = 0; i < MANY_REQUESTS; i++) {
+      assertEquals(HttpResponseStatus.OK, getAs(null, "10.0.0." + i).status());
+    }
+    assertTrue(
+        IntStream.range(0, MANY_REQUESTS)
+            .mapToObj(i -> getAs(null, "10.0.1.1").status())
+            .anyMatch(HttpResponseStatus.TOO_MANY_REQUESTS::equals));
+  }
+
+  private FullHttpResponse getAs(final Long profileId, final String clientIp) {
+    channel.attr(Constants.VALIDATED_PROFILE_ID_KEY).set(profileId);
+    channel
+        .attr(Constants.GATEWAY_REQUEST_DETAILS_KEY)
+        .set(
+            new GatewayRequestDetails(
+                HttpMethod.GET,
+                "/someapi/users?id=1",
+                "someapi",
+                clientIp,
+                upstream.baseUrl(),
+                System.nanoTime()));
+    return get();
   }
 
   @Test

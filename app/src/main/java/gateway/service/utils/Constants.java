@@ -66,6 +66,9 @@ public class Constants {
   // PROXY
   public static final AttributeKey<GatewayRequestDetails> GATEWAY_REQUEST_DETAILS_KEY =
       AttributeKey.valueOf("GATEWAY_REQUEST_DETAILS");
+  // only set when the auth token of the current request has been validated
+  public static final AttributeKey<Long> VALIDATED_PROFILE_ID_KEY =
+      AttributeKey.valueOf("VALIDATED_PROFILE_ID");
 
   public static final int BOSS_GROUP_THREADS = 1;
   public static final int WORKER_GROUP_THREADS = 8;
@@ -75,7 +78,7 @@ public class Constants {
   public static final int CB_FAILURE_THRESHOLD = 3;
   public static final Duration CB_OPEN_TIMEOUT = Duration.ofSeconds(10);
 
-  // RATE LIMITER (10 requests per second per client)
+  // RATE LIMITER (10 requests per second per user, or per ip address if user is not known)
   public static final int RL_MAX_REQUESTS = 10;
   public static final int RL_TIME_WINDOW_MILLIS = 1000;
   public static final int RL_MAX_TRACKED_CLIENTS = 10000;

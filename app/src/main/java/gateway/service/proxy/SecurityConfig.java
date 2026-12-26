@@ -28,6 +28,9 @@ public class SecurityConfig extends ChannelDuplexHandler {
       final GatewayRequestDetails gatewayRequestDetails =
           channelHandlerContext.channel().attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).get();
 
+      // do not carry over from a previous request on the same connection
+      channelHandlerContext.channel().attr(Constants.VALIDATED_PROFILE_ID_KEY).set(null);
+
       // check if uri is excluded from auth requirements or not needed to modify
       final boolean isNoAuth =
           Routes.getAuthExclusions().stream()
@@ -90,6 +93,17 @@ public class SecurityConfig extends ChannelDuplexHandler {
               HttpResponseStatus.UNAUTHORIZED,
               "Invalid Authorization Header");
           return;
+        }
+
+        // used by rate limiter
+        final AuthToken authToken = authTokenHttpResponse.responseBody();
+        if (authToken != null
+            && authToken.getProfile() != null
+            && authToken.getProfile().getId() > 0) {
+          channelHandlerContext
+              .channel()
+              .attr(Constants.VALIDATED_PROFILE_ID_KEY)
+              .set(authToken.getProfile().getId());
         }
       }
 

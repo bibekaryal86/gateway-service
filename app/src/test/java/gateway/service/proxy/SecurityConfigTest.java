@@ -1,6 +1,7 @@
 package gateway.service.proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -125,6 +126,32 @@ class SecurityConfigTest {
         Secrets.decodeAndVerify(
             request.headers().get(Constants.HEADER_X_AUTH_TOKEN), AuthToken.class);
     assertEquals("user@example.com", token.getProfile().getEmail());
+    assertEquals(5L, channel.attr(Constants.VALIDATED_PROFILE_ID_KEY).get());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "{}", "{\"profile\":{\"email\":\"user@example.com\"}}"})
+  void validTokenWithoutProfileIdHasNoValidatedProfile(final String authResponse) {
+    authService.close();
+    authService = new StubConnector(200, authResponse);
+    send(request("/authsvc/users", TOKEN, "7"), "authsvc");
+
+    assertNotNull(channel.readInbound());
+    assertNull(channel.attr(Constants.VALIDATED_PROFILE_ID_KEY).get());
+  }
+
+  @Test
+  void validatedProfileIsNotKeptForNextRequest() {
+    send(request("/authsvc/users", TOKEN, "7"), "authsvc");
+    assertEquals(5L, channel.attr(Constants.VALIDATED_PROFILE_ID_KEY).get());
+
+    final String uri = "/someapi/public/info";
+    channel
+        .attr(Constants.GATEWAY_REQUEST_DETAILS_KEY)
+        .set(TestHttp.details(HttpMethod.GET, uri, "someapi", "http://target"));
+    channel.writeInbound(request(uri, TOKEN, "7"));
+
+    assertNull(channel.attr(Constants.VALIDATED_PROFILE_ID_KEY).get());
   }
 
   @Test
