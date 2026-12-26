@@ -18,6 +18,7 @@ import io.netty.handler.codec.http.HttpHeaderValues;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpVersion;
 import io.netty.handler.codec.http.QueryStringDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,8 +71,12 @@ public class Gateway {
       final String jsonResponse = CommonUtilities.writeValueAsStringNoEx(responseWithMetadata);
       fullHttpResponse =
           new DefaultFullHttpResponse(
-              HttpVersion.HTTP_1_1, status, Unpooled.wrappedBuffer(jsonResponse.getBytes()));
-      fullHttpResponse.headers().set(HttpHeaderNames.CONTENT_LENGTH, jsonResponse.length());
+              HttpVersion.HTTP_1_1,
+              status,
+              Unpooled.copiedBuffer(jsonResponse, StandardCharsets.UTF_8));
+      fullHttpResponse
+          .headers()
+          .set(HttpHeaderNames.CONTENT_LENGTH, fullHttpResponse.content().readableBytes());
     }
 
     fullHttpResponse.headers().set(HttpHeaderNames.CONTENT_TYPE, HttpHeaderValues.APPLICATION_JSON);
@@ -84,9 +89,11 @@ public class Gateway {
         new DefaultFullHttpResponse(
             HttpVersion.HTTP_1_1,
             HttpResponseStatus.OK,
-            Unpooled.wrappedBuffer(jsonResponse.getBytes()));
+            Unpooled.copiedBuffer(jsonResponse, StandardCharsets.UTF_8));
     fullHttpResponse.headers().set(HttpHeaderNames.CONTENT_TYPE, HttpHeaderValues.APPLICATION_JSON);
-    fullHttpResponse.headers().set(HttpHeaderNames.CONTENT_LENGTH, jsonResponse.length());
+    fullHttpResponse
+        .headers()
+        .set(HttpHeaderNames.CONTENT_LENGTH, fullHttpResponse.content().readableBytes());
     channelHandlerContext.writeAndFlush(fullHttpResponse).addListener(ChannelFutureListener.CLOSE);
   }
 
@@ -105,7 +112,9 @@ public class Gateway {
     final Map<String, List<String>> parameters = queryStringDecoder.parameters();
     final List<String> logLevels = parameters.get(Constants.TEST_LOGS_PARAM_LEVEL);
 
-    if (CommonUtilities.isEmpty(logLevels)) {
+    if (CommonUtilities.isEmpty(logLevels) || CommonUtilities.isEmpty(logLevels.getFirst())) {
+      sendErrorResponse(
+          channelHandlerContext, HttpResponseStatus.BAD_REQUEST, "Missing Log Level Parameter");
       return;
     }
 

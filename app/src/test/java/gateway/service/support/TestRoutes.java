@@ -56,15 +56,7 @@ public final class TestRoutes {
                     targetBaseUrl)),
             mapDetail(
                 Constants.AUTH_APPS_NAME,
-                Map.of(
-                    API + "_usr",
-                    encrypt(API_USR),
-                    API + "_pwd",
-                    encrypt(API_PWD),
-                    Constants.THIS_APP_NAME + "_usr",
-                    encrypt("gateway-user"),
-                    Constants.THIS_APP_NAME + "_pwd",
-                    encrypt("gateway-password")))));
+                Map.of(API + "_usr", encrypt(API_USR), API + "_pwd", encrypt(API_PWD)))));
   }
 
   private static EnvDetails listDetail(final String name, final List<String> value) {

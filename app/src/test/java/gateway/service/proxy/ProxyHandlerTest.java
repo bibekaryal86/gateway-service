@@ -17,7 +17,6 @@ import io.netty.handler.codec.http.HttpResponseStatus;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -123,12 +122,26 @@ class ProxyHandlerTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"POST", "PUT", "PATCH"})
-  @Disabled("Known issue: OkHttp requires a body for these methods, so the gateway returns 502")
-  void forwardsRequestWithEmptyBody(final String method) {
+  void rejectsEmptyBodyWithoutTrippingCircuitBreaker(final String method) {
+    for (int i = 0; i <= Constants.CB_FAILURE_THRESHOLD; i++) {
+      final FullHttpResponse response =
+          send(TestHttp.request(HttpMethod.valueOf(method), "/someapi/users?id=1"));
+
+      assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+      assertTrue(TestHttp.body(response).contains("Missing Request Body"));
+    }
+    assertTrue(upstream.received().isEmpty());
+
+    assertEquals(HttpResponseStatus.OK, get().status());
+  }
+
+  @Test
+  void forwardsDeleteWithEmptyBody() {
     final FullHttpResponse response =
-        send(TestHttp.request(HttpMethod.valueOf(method), "/someapi/users?id=1"));
+        send(TestHttp.request(HttpMethod.DELETE, "/someapi/users?id=1"));
 
     assertEquals(HttpResponseStatus.OK, response.status());
+    assertEquals("DELETE", upstream.received().getFirst().method());
   }
 
   private FullHttpResponse get() {

@@ -83,6 +83,17 @@ class SecurityConfigTest {
     assertTrue(authService.requests().isEmpty());
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {Constants.TESTS_PING, Constants.TESTS_RESET, Constants.TESTS_LOGS})
+  void gatewayEndpointsAreOpen(final String uri) {
+    final FullHttpRequest request = request(uri, null, null);
+    send(request, Constants.THIS_APP_NAME);
+
+    assertSame(request, channel.readInbound());
+    assertNull(channel.readOutbound());
+    assertTrue(authService.requests().isEmpty());
+  }
+
   @Test
   void rejectsTokenRefusedByAuthService() {
     authService.close();

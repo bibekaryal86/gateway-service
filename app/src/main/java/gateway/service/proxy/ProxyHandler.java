@@ -15,11 +15,13 @@ import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpHeaderValues;
+import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
 import io.netty.handler.codec.http.HttpStatusClass;
 import io.netty.handler.codec.http.HttpVersion;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import okhttp3.Headers;
 import okhttp3.MediaType;
@@ -32,6 +34,8 @@ import org.slf4j.LoggerFactory;
 
 public class ProxyHandler extends ChannelInboundHandlerAdapter {
   private static final Logger logger = LoggerFactory.getLogger(ProxyHandler.class);
+  private static final Set<HttpMethod> BODY_REQUIRED_METHODS =
+      Set.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH);
   private final ProxyClient proxy;
 
   private final Map<String, CircuitBreaker> circuitBreakers = new ConcurrentHashMap<>();
@@ -57,6 +61,13 @@ public class ProxyHandler extends ChannelInboundHandlerAdapter {
       final boolean isGatewaySvcResponse =
           Gateway.gatewaySvcResponse(gatewayRequestDetails, ctx, fullHttpRequest);
       if (isGatewaySvcResponse) {
+        return;
+      }
+
+      if (BODY_REQUIRED_METHODS.contains(fullHttpRequest.method())
+          && !fullHttpRequest.content().isReadable()) {
+        logger.error("[{}] Request Body Missing...", gatewayRequestDetails.getRequestId());
+        Gateway.sendErrorResponse(ctx, HttpResponseStatus.BAD_REQUEST, "Missing Request Body");
         return;
       }
 

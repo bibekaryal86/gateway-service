@@ -95,7 +95,9 @@ public class SecurityConfig extends ChannelDuplexHandler {
 
       // update request with basic auth after token validated
       // do not do it for authsvc, because that expects the bearer token
-      if (!gatewayRequestDetails.getApiName().equals(Constants.API_NAME_AUTH_SERVICE)) {
+      // do not do it for gatewaysvc, because its endpoints are open by design
+      if (!gatewayRequestDetails.getApiName().equals(Constants.API_NAME_AUTH_SERVICE)
+          && !gatewayRequestDetails.getApiName().equals(Constants.THIS_APP_NAME)) {
         final String appUsername =
             Routes.getAuthApps().get(gatewayRequestDetails.getApiName() + Constants.AUTH_APPS_USR);
         final String appPassword =

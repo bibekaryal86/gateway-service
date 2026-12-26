@@ -19,10 +19,8 @@ import io.netty.handler.codec.http.FullHttpResponse;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpResponseStatus;
-import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -88,12 +86,18 @@ class GatewayTest {
     assertEquals(Level.WARN, libraryLogger.getLevel());
   }
 
-  @Test
-  @Disabled("Known issue: no response is written, so the client waits until it times out")
-  void logsWithoutLevelIsAnswered() {
-    call(Constants.THIS_APP_NAME, Constants.TESTS_LOGS);
+  @ParameterizedTest
+  @ValueSource(strings = {"", "?level", "?level=", "?other=warn"})
+  void logsWithoutLevelIsRejected(final String query) {
+    rootLogger.setLevel(Level.INFO);
 
-    assertNotNull(channel.readOutbound());
+    assertTrue(call(Constants.THIS_APP_NAME, Constants.TESTS_LOGS + query));
+
+    final FullHttpResponse response = channel.readOutbound();
+    assertNotNull(response);
+    assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+    assertTrue(TestHttp.body(response).contains("Missing Log Level Parameter"));
+    assertEquals(Level.INFO, rootLogger.getLevel());
   }
 
   @Test
@@ -123,14 +127,27 @@ class GatewayTest {
   }
 
   @Test
-  @Disabled("Known issue: content-length counts characters and not bytes, which cuts off the body")
   void contentLengthIsInBytes() {
     final String body = "{\"name\": \"café\"}";
     Gateway.sendResponse(body, ctx);
 
     final FullHttpResponse response = channel.readOutbound();
+    assertEquals(body, TestHttp.body(response));
+    assertContentLengthMatchesBody(response);
+  }
+
+  @Test
+  void errorContentLengthIsInBytes() {
+    Gateway.sendErrorResponse(ctx, HttpResponseStatus.BAD_GATEWAY, "café failed");
+
+    final FullHttpResponse response = channel.readOutbound();
+    assertTrue(TestHttp.body(response).contains("café failed"));
+    assertContentLengthMatchesBody(response);
+  }
+
+  private static void assertContentLengthMatchesBody(final FullHttpResponse response) {
     assertEquals(
-        body.getBytes(StandardCharsets.UTF_8).length,
+        response.content().readableBytes(),
         response.headers().getInt(HttpHeaderNames.CONTENT_LENGTH));
   }
 
