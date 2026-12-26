@@ -28,6 +28,9 @@ public class SecurityConfig extends ChannelDuplexHandler {
       final GatewayRequestDetails gatewayRequestDetails =
           channelHandlerContext.channel().attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).get();
 
+      // do not carry over from a previous request on the same connection
+      channelHandlerContext.channel().attr(Constants.VALIDATED_PROFILE_ID_KEY).set(null);
+
       // check if uri is excluded from auth requirements or not needed to modify
       final boolean isNoAuth =
           Routes.getAuthExclusions().stream()
@@ -91,11 +94,24 @@ public class SecurityConfig extends ChannelDuplexHandler {
               "Invalid Authorization Header");
           return;
         }
+
+        // used by rate limiter
+        final AuthToken authToken = authTokenHttpResponse.responseBody();
+        if (authToken != null
+            && authToken.getProfile() != null
+            && authToken.getProfile().getId() > 0) {
+          channelHandlerContext
+              .channel()
+              .attr(Constants.VALIDATED_PROFILE_ID_KEY)
+              .set(authToken.getProfile().getId());
+        }
       }
 
       // update request with basic auth after token validated
       // do not do it for authsvc, because that expects the bearer token
-      if (!gatewayRequestDetails.getApiName().equals(Constants.API_NAME_AUTH_SERVICE)) {
+      // do not do it for gatewaysvc, because its endpoints are open by design
+      if (!gatewayRequestDetails.getApiName().equals(Constants.API_NAME_AUTH_SERVICE)
+          && !gatewayRequestDetails.getApiName().equals(Constants.THIS_APP_NAME)) {
         final String appUsername =
             Routes.getAuthApps().get(gatewayRequestDetails.getApiName() + Constants.AUTH_APPS_USR);
         final String appPassword =

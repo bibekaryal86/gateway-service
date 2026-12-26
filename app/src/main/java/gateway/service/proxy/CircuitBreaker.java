@@ -23,7 +23,7 @@ public class CircuitBreaker {
     this.OPEN_TIMEOUT = openTimeout;
   }
 
-  public boolean allowRequest() {
+  public synchronized boolean allowRequest() {
     return switch (state) {
       case CLOSED -> true;
       case OPEN -> {
@@ -43,14 +43,14 @@ public class CircuitBreaker {
     };
   }
 
-  public void markSuccess() {
-    if (state == CircuitBreakerState.HALF_OPEN) {
+  public synchronized void markSuccess() {
+    if (state != CircuitBreakerState.OPEN) {
       FAILURE_COUNT.set(0);
       state = CircuitBreakerState.CLOSED;
     }
   }
 
-  public void markFailure() {
+  public synchronized void markFailure() {
     FAILURE_COUNT.incrementAndGet();
     LAST_FAILURE_TIME.set(System.currentTimeMillis());
 
@@ -60,7 +60,7 @@ public class CircuitBreaker {
   }
 
   @Override
-  public String toString() {
+  public synchronized String toString() {
     return "CircuitBreaker: [ "
         + "State: "
         + state

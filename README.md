@@ -24,7 +24,11 @@ projects. Also good for resource constraints because this has small CPU/RAM foot
 * These environment variables are checked during application start, and if not present the application won't start
 * During the build process, these variables are used in flyway and bootrun scripts
 
+### Testing
+
+* `./gradlew test` runs the unit and integration tests
+* No credentials or network access are needed, dummy configuration is set in the `test` block of `app/build.gradle`
+
 ### TODO
 
 * Update this README.md for proper documentation
-* Implement unit/integration tests
