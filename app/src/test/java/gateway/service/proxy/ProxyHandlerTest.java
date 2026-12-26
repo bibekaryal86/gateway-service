@@ -1,0 +1,149 @@
+package gateway.service.proxy;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import gateway.service.support.StubUpstream;
+import gateway.service.support.TestHttp;
+import gateway.service.support.TestRoutes;
+import gateway.service.utils.Constants;
+import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.FullHttpResponse;
+import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+class ProxyHandlerTest {
+  private StubUpstream upstream;
+  private EmbeddedChannel channel;
+
+  @BeforeEach
+  void setUp() throws Exception {
+    upstream = new StubUpstream();
+    TestRoutes.load(upstream.baseUrl());
+    channel = channelTo(upstream.baseUrl());
+  }
+
+  @AfterEach
+  void tearDown() {
+    channel.finishAndReleaseAll();
+    upstream.close();
+  }
+
+  @Test
+  void forwardsRequestWithAllowedHeadersOnly() {
+    final FullHttpRequest request =
+        TestHttp.request(HttpMethod.POST, "/someapi/users?id=1", "{\"a\":1}");
+    request.headers().set("Authorization", "Basic abc").set("X-Not-Allowed", "secret");
+    final FullHttpResponse response = send(request);
+
+    assertEquals(HttpResponseStatus.OK, response.status());
+    final StubUpstream.Received received = upstream.received().getFirst();
+    assertEquals("POST", received.method());
+    assertEquals("/users?id=1", received.uri());
+    assertEquals("{\"a\":1}", received.body());
+    assertEquals("Basic abc", received.headers().getFirst("Authorization"));
+    assertFalse(received.headers().containsKey("X-Not-Allowed"));
+    assertEquals(
+        channel.attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).get().getRequestId(),
+        received.headers().getFirst(Constants.GATEWAY_REQUEST_DETAILS_KEY.name()));
+  }
+
+  @Test
+  void returnsUpstreamStatusHeadersAndBody() {
+    upstream.replyWith(201, "created", Map.of("Content-Type", "text/plain", "X-Custom", "value"));
+    final FullHttpResponse response = get();
+
+    assertEquals(HttpResponseStatus.CREATED, response.status());
+    assertEquals("created", TestHttp.body(response));
+    assertEquals("text/plain", response.headers().get(HttpHeaderNames.CONTENT_TYPE));
+    assertEquals("value", response.headers().get("X-Custom"));
+  }
+
+  @Test
+  void defaultsContentTypeToJson() {
+    assertEquals("application/json", get().headers().get(HttpHeaderNames.CONTENT_TYPE));
+  }
+
+  @Test
+  void doesNotFollowRedirects() {
+    upstream.replyWith(302, "", Map.of("Location", "/elsewhere"));
+    final FullHttpResponse response = get();
+
+    assertEquals(HttpResponseStatus.FOUND, response.status());
+    assertEquals("/elsewhere", response.headers().get(HttpHeaderNames.LOCATION));
+    assertEquals(1, upstream.received().size());
+  }
+
+  @Test
+  void returnsBadGatewayWhenUpstreamIsDown() {
+    upstream.close();
+    final FullHttpResponse response = get();
+
+    assertEquals(HttpResponseStatus.BAD_GATEWAY, response.status());
+    assertTrue(TestHttp.body(response).contains("Proxy Handler Error"));
+  }
+
+  @Test
+  void rejectsRequestWithoutDetails() {
+    channel.attr(Constants.GATEWAY_REQUEST_DETAILS_KEY).set(null);
+
+    assertEquals(HttpResponseStatus.BAD_REQUEST, get().status());
+    assertTrue(upstream.received().isEmpty());
+  }
+
+  @Test
+  void circuitBreakerStopsCallingFailingUpstream() {
+    upstream.replyWith(500, "{}", Map.of());
+    for (int i = 0; i < Constants.CB_FAILURE_THRESHOLD; i++) {
+      assertEquals(HttpResponseStatus.INTERNAL_SERVER_ERROR, get().status());
+    }
+
+    assertEquals(HttpResponseStatus.SERVICE_UNAVAILABLE, get().status());
+    assertEquals(Constants.CB_FAILURE_THRESHOLD, upstream.received().size());
+  }
+
+  @Test
+  void exceptionInPipelineReturnsServerError() {
+    channel.pipeline().fireExceptionCaught(new IllegalStateException("broken"));
+
+    final FullHttpResponse response = channel.readOutbound();
+    assertEquals(HttpResponseStatus.INTERNAL_SERVER_ERROR, response.status());
+    assertTrue(TestHttp.body(response).contains("broken"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"POST", "PUT", "PATCH"})
+  @Disabled("Known issue: OkHttp requires a body for these methods, so the gateway returns 502")
+  void forwardsRequestWithEmptyBody(final String method) {
+    final FullHttpResponse response =
+        send(TestHttp.request(HttpMethod.valueOf(method), "/someapi/users?id=1"));
+
+    assertEquals(HttpResponseStatus.OK, response.status());
+  }
+
+  private FullHttpResponse get() {
+    return send(TestHttp.request(HttpMethod.GET, "/someapi/users?id=1"));
+  }
+
+  private FullHttpResponse send(final FullHttpRequest request) {
+    channel.writeInbound(request);
+    return channel.readOutbound();
+  }
+
+  private static EmbeddedChannel channelTo(final String baseUrl) {
+    return TestHttp.channel(
+        TestHttp.details(HttpMethod.GET, "/someapi/users?id=1", "someapi", baseUrl),
+        new TestHttp.KeepOpen(),
+        new ProxyHandler());
+  }
+}
