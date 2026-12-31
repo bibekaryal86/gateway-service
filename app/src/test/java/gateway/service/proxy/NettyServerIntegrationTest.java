@@ -38,7 +38,9 @@ class NettyServerIntegrationTest {
 
   // a new server for each test, because circuit breakers and rate limiters keep state
   private void startServer() throws Exception {
-    try (ServerSocket socket = new ServerSocket(0)) {
+    // pick on loopback: a wildcard pick can return a port another process holds on 127.0.0.1,
+    // which would then receive the requests instead of the gateway
+    try (ServerSocket socket = new ServerSocket(0, 0, InetAddress.getLoopbackAddress())) {
       port = socket.getLocalPort();
     }
     System.setProperty(Constants.ENV_PORT, String.valueOf(port));

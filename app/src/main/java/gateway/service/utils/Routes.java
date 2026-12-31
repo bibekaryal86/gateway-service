@@ -156,7 +156,7 @@ public class Routes {
             .findFirst()
             .orElseThrow()
             .getListValue();
-    logger.debug("Gateway Service Env Details Auth Map Size: [{}]", AUTH_APPS.size());
+    logger.debug("Gateway Service Env Details Auth Skip Size: [{}]", AUTH_APPS_SKIP.size());
   }
 
   private static void setProxyHeaders(final List<EnvDetailsResponse.EnvDetails> envDetailsList) {
