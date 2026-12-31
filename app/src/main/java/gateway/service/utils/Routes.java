@@ -22,6 +22,7 @@ public class Routes {
   private static List<String> AUTH_EXCLUSIONS = new ArrayList<>();
   private static List<String> BASIC_AUTH_APIS = new ArrayList<>();
   private static Map<String, String> AUTH_APPS = new HashMap<>();
+  private static List<String> AUTH_APPS_SKIP = new ArrayList<>();
   private static List<String> PROXY_HEADERS = new ArrayList<>();
 
   public static void init() {
@@ -32,6 +33,7 @@ public class Routes {
     setBasicAuthApis(envDetailsList);
     setRoutesMap(envDetailsList);
     setAuthApps(envDetailsList);
+    setAuthAppsSkip(envDetailsList);
     setProxyHeaders(envDetailsList);
   }
 
@@ -58,6 +60,10 @@ public class Routes {
 
   public static Map<String, String> getAuthApps() {
     return AUTH_APPS;
+  }
+
+  public static List<String> getAuthAppsSkip() {
+    return AUTH_APPS_SKIP;
   }
 
   public static List<String> getProxyHeaders() {
@@ -140,6 +146,16 @@ public class Routes {
             .collect(
                 Collectors.toMap(
                     Map.Entry::getKey, entry -> Secrets.decryptSecret(entry.getValue())));
+    logger.debug("Gateway Service Env Details Auth Map Size: [{}]", AUTH_APPS.size());
+  }
+
+  private static void setAuthAppsSkip(final List<EnvDetailsResponse.EnvDetails> envDetailsList) {
+    AUTH_APPS_SKIP =
+        envDetailsList.stream()
+            .filter(envDetail -> envDetail.getName().equals(Constants.AUTH_APPS_SKIP))
+            .findFirst()
+            .orElseThrow()
+            .getListValue();
     logger.debug("Gateway Service Env Details Auth Map Size: [{}]", AUTH_APPS.size());
   }
 
