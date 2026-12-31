@@ -36,6 +36,9 @@ public final class TestRoutes {
     return new ArrayList<>(
         List.of(
             listDetail(Constants.AUTH_EXCLUSIONS_NAME, List.of("/public", "/api/v1/tests/ping")),
+            listDetail(
+                Constants.AUTH_APPS_SKIP,
+                List.of(Constants.API_NAME_AUTH_SERVICE, Constants.THIS_APP_NAME)),
             listDetail(Constants.BASIC_AUTH_NAME, List.of("/basicapi")),
             listDetail(
                 Constants.PROXY_HEADERS,

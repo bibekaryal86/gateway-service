@@ -40,6 +40,7 @@ public class Constants {
 
   // ENV DETAILS
   public static final String AUTH_APPS_NAME = "AUTH_APPS";
+  public static final String AUTH_APPS_SKIP = "AUTH_APPS_SKIP";
   public static final String AUTH_EXCLUSIONS_NAME = "AUTH_EXCLUSIONS_ENDS_WITH";
   public static final String BASIC_AUTH_NAME = "BASIC_AUTH_BEGINS_WITH";
   public static final String BASE_URLS_NAME_BEGINS_WITH = "BASE_URLS";

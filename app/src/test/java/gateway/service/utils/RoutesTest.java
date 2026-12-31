@@ -29,6 +29,9 @@ class RoutesTest {
 
     assertEquals(List.of("/public", "/api/v1/tests/ping"), Routes.getAuthExclusions());
     assertEquals(List.of("/basicapi"), Routes.getBasicAuthApis());
+    assertEquals(
+        List.of(Constants.API_NAME_AUTH_SERVICE, Constants.THIS_APP_NAME),
+        Routes.getAuthAppsSkip());
     assertEquals(4, Routes.getProxyHeaders().size());
     assertEquals(TestRoutes.API_USR, Routes.getAuthApps().get("someapi_usr"));
     assertEquals(TestRoutes.API_PWD, Routes.getAuthApps().get("someapi_pwd"));
@@ -41,6 +44,7 @@ class RoutesTest {
         Constants.BASIC_AUTH_NAME,
         Constants.PROXY_HEADERS,
         Constants.AUTH_APPS_NAME,
+        Constants.AUTH_APPS_SKIP,
         "BASE_URLS_TESTING"
       })
   void failsWhenAnyEnvDetailIsMissing(final String missingName) {
